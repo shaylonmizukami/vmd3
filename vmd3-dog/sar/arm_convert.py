@@ -52,6 +52,10 @@ def smoothed_speed(t, x):
     x_s = np.convolve(x, np.ones(n) / n, mode="same")
     return np.abs(np.gradient(x_s, t))[n:-n]
 
+def clean_angle(spacing):
+    """Widest angle from broadside in deg that frames this far apart still sample without ghosts."""
+    return np.degrees(np.arcsin(min(1.0, WAVELENGTH_M / (4 * spacing))))
+
 def report(t, track, start, stop, stem):
     """Print sweep checks, and frame coverage if the radar capture is already there."""
     moving = (t >= start) & (t <= stop)
@@ -74,9 +78,8 @@ def report(t, track, start, stop, stem):
         print("[!] No radar frames overlap the arm log, check both computers' clocks")
     elif during.sum() > 1:
         gaps = np.abs(np.diff(np.interp(ft[during], t, track[:, 0])))
-        flag = "  [!] over λ/4, slow the sweep" if gaps.max() > WAVELENGTH_M / 4 else ""
-        print(f"Frame spacing median {np.median(gaps) * 1000:.2f} mm, worst {gaps.max() * 1000:.2f} mm "
-              f"(λ/4 = {WAVELENGTH_M / 4 * 1000:.2f}){flag}")
+        print(f"Frame spacing median {np.median(gaps) * 1000:.2f} mm, worst {gaps.max() * 1000:.2f} mm, "
+              f"clean out to ±{clean_angle(np.median(gaps)):.0f}° (±{clean_angle(gaps.max()):.0f}° at the worst gap)")
 
 def main(armLog, stem, flipX, wristOffset, force):
     stem = to_stem(stem)
@@ -118,4 +121,3 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     main(args.armLog, args.stem, args.flipX, args.wristOffset, args.force)
-    

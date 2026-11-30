@@ -99,22 +99,24 @@ def interpolate_profiles(profiles, positions, new_positions):
     f = np.clip((new_positions - x[k - 1]) / (x[k] - x[k - 1]), 0, 1)[:, None, None]
     return (1 - f) * p[k - 1] + f * p[k]
 
-def subtract_background(target, background, ranges, target_range):
-    """Scale the background per RX to match the target away from it, then subtract. Returns (residual, rho, reduction_db)."""
+def background_scale(target, background, ranges, target_range):
+    """Per RX complex scale that best matches the background to the target away from it. Returns (alpha, rho, ref mask)."""
     ref = ((ranges >= BG_REFERENCE_M[0]) & (ranges <= BG_REFERENCE_M[1])
            & (np.abs(ranges - target_range) > BG_EXCLUDE_M))
     t, b = target[:, ref, :], background[:, ref, :]
-
-    # Best complex scale per RX, and how well the two match
     num = np.sum(t * np.conj(b), axis=(0, 1))
     t_pow = np.sum(np.abs(t) ** 2, axis=(0, 1))
     b_pow = np.sum(np.abs(b) ** 2, axis=(0, 1))
-    alpha = num / b_pow
-    rho = np.abs(num) / np.sqrt(t_pow * b_pow)
+    return num / b_pow, np.abs(num) / np.sqrt(t_pow * b_pow), ref
+
+def subtract_background(target, background, ranges, target_range):
+    """Scale the background per RX to match the target away from it, then subtract. Returns (residual, rho, reduction_db)."""
+    alpha, rho, ref = background_scale(target, background, ranges, target_range)
 
     # Subtract and measure how much of the reference region was removed
     residual = target - alpha * background
-    reduction_db = 10 * np.log10(t_pow / np.sum(np.abs(residual[:, ref, :]) ** 2, axis=(0, 1)))
+    before = np.sum(np.abs(target[:, ref, :]) ** 2, axis=(0, 1))
+    reduction_db = 10 * np.log10(before / np.sum(np.abs(residual[:, ref, :]) ** 2, axis=(0, 1)))
     return residual, rho, reduction_db
 
 def peak_bin(power, k):
