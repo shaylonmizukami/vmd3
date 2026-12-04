@@ -29,10 +29,24 @@ def rotate(rotvecs, v):
     cos, sin = np.cos(angle), np.sin(angle)
     return v * cos + np.cross(k, v) * sin + k * (k @ v)[:, None] * (1 - cos)
 
-def to_radar_frame(pos, flip):
-    """Arm base frame (x forward, y left, z up) to radar frame (x right, y forward, z up)."""
-    sign = 1 if flip else -1
-    return np.column_stack([sign * pos[:, 1], pos[:, 0], pos[:, 2]])
+def radar_axes(pos, flip):
+    """Arm-frame unit vectors of the radar's right, forward and up, from which way the sweep went."""
+    k = int(np.argmax(np.ptp(pos[:, :2], axis=0)))   # sweep runs along the horizontal arm axis that moved most
+    right = np.zeros(3)
+    right[k] = -1.0 if pos[0, k] < pos[-1, k] else 1.0   # sweeps start at the radar's right end
+    if flip:
+        right = -right
+    up = np.array([0.0, 0.0, 1.0])
+    return right, np.cross(up, right), up
+
+def axis_name(v):
+    """Signed arm axis name of a unit vector, e.g. -y."""
+    k = int(np.argmax(np.abs(v)))
+    return f"{'+' if v[k] > 0 else '-'}{'xyz'[k]}"
+
+def to_radar_frame(pos, axes):
+    """Arm base positions to radar frame (x right, y forward, z up)."""
+    return pos @ np.column_stack(axes)
 
 def motion_window(t, x):
     """Arm times when the sweep starts and stops moving."""
@@ -87,16 +101,18 @@ def main(armLog, stem, flipX, wristOffset, force):
     if out.exists() and not force:
         raise SystemExit(f"{out} already exists, pass --force to replace it")
     t, pos, rot = load_arm_log(armLog)
+    axes = radar_axes(pos, flipX)
 
     # Add the wrist tilt back if the radar offset was a fixed shift in the base frame
     if wristOffset:
         if rot is None:
             raise SystemExit("--wristOffset needs rx, ry, rz columns in the arm log")
-        offset = np.array([wristOffset[0], 0.0, wristOffset[1]])
+        offset = wristOffset[0] * axes[1] + wristOffset[1] * axes[2]
         pos = pos + rotate(rot, offset) - offset
 
     # Radar frame, centered on the sweep
-    track = center_on_sweep(to_radar_frame(pos, flipX))
+    track = center_on_sweep(to_radar_frame(pos, axes))
+    print(f"Radar right = arm {axis_name(axes[0])}, forward = arm {axis_name(axes[1])}, up = arm +z")
     start, stop = motion_window(t, track[:, 0])
 
     # Same track format as the Galil converter, plus forward and up
@@ -114,7 +130,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Convert a robot arm log to a SAR track CSV")
     parser.add_argument("armLog", help="Arm log CSV with time_unix, x, y, z (and rx, ry, rz)")
     parser.add_argument("stem", help="Radar capture stem the track belongs to, e.g. data/2026-11-28/arm/bg")
-    parser.add_argument("--flipX", action="store_true", help="Use if the image comes out mirrored, arm +y taken as the radar's right")
+    parser.add_argument("--flipX", action="store_true", help="Use if the image comes out mirrored, sweep taken as left to right")
     parser.add_argument("--wristOffset", type=float, nargs=2, default=None, metavar=("FORWARD", "UP"),
                         help="Only if the log's radar-face offset was a fixed base-frame shift, e.g. 0.06 0.03")
     parser.add_argument("--force", action="store_true", help="Replace an existing track CSV")

@@ -89,6 +89,8 @@ def load_sweep(stem, track=None, clock_offset=0.0, auto_clock=False):
     # Radar position at every frame, keeping only the sweep
     positions = positions_at(log["time_unix"], track_t, track_pos, clock_offset)
     moving = moving_frames(positions[:, 0], track_pos[:, 0])
+    if not moving.any():
+        raise SystemExit(f"{stem.name}: no radar frames fall inside the arm's sweep, check that its track belongs to this capture")
     return positions[moving], profiles[moving], meta, clock_offset
 
 def interpolate_profiles(profiles, positions, new_positions):
