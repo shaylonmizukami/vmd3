@@ -1,0 +1,41 @@
+vertical middle: 100.05mm
+horizontal middle: 79.8mm
+big corner circle: 7.88mm
+white plate thickness: 2.15mm
+back cable holes: 23.82mm
+
+**vmd3 vertical: 76.1 mm
+**vmd3 horizontal: 56 mm
+**vmd3 thickness (no white 3d printed piece): 17.8mm
+**vmd3 cable connector: 19.12mm
+**vmd3 cable connector extrusion: 10.07mm
+**vmd3 metal/bottom piece thickness: 8mm
+**vmd3 black piece thickness 9.6mm
+**vmd3 metal piece bottom to screw hole bottom: 3mm
+**vmd3 cable connector separation: 6.5mm
+**vmd3 bottom to cable connector: 7mm
+**vmd3 circle space edge of both connectors: 49.9mm
+**vmd3 circle space inner between connectors: 2mm
+**vmd3 side screw hole width: 3mm
+**vmd3 back screw hole width: 3mm
+**vmd3 back to side screw hole: 4mm
+**vmd3 top/bottom to back screw hole: 5.5mm
+
+**white piece wall outer to outer horizontal: 61.8mm
+**white piece wall inner to inner horizontal: 56.2mm
+**white piece wall outer to outer vertical: 82.1mm
+**white piece wall inner to inner vertical: 76.5mm
+**white piece wall thickness: 2.8mm
+**white piece circle cutout for ports: 24mm
+**white piece circle inner separation: 2mm
+**white piece screw holes diameter: 3mm
+**white piece height: 13mm
+**white piece touching back of vmd3 to top opening: 8mm
+**white piece bottom plate connecting to black piece thickness: 2.2mm
+
+**vmd3 screw head diameter for side and back: 5.5mm
+**white piece to black piece connection screws head diameter: 4.2mm
+
+**vmd3 back screw: longer
+**vmd3 side screw: shorter
+**vmd3 port sticking out of white piece: 6mm
