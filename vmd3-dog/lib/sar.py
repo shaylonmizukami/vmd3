@@ -161,11 +161,13 @@ def phase_sign_check(profiles, positions, x_t, z_t, bin_m, offset_m=0.0, height_
         scores[sign] = np.array(eta)
     return scores
 
-def image_grid(ground_range):
-    """Return (cross_m, ground_m) pixel axes centered on the target's ground range."""
-    cross = np.arange(-SAR_CROSS_RANGE_M, SAR_CROSS_RANGE_M + SAR_CROSS_STEP_M / 2, SAR_CROSS_STEP_M)
-    start = max(ground_range - SAR_DOWNRANGE_HALF_M, 0.02)   # nothing at or behind the point under the radar
-    ground = np.arange(start, ground_range + SAR_DOWNRANGE_HALF_M + SAR_DOWNRANGE_STEP_M / 2, SAR_DOWNRANGE_STEP_M)
+def image_grid(ground_range, ground_limits=None, cross_half=None):
+    """Return (cross_m, ground_m) pixel axes, centered on the target's ground range unless limits are given."""
+    half = cross_half or SAR_CROSS_RANGE_M
+    cross = np.arange(-half, half + SAR_CROSS_STEP_M / 2, SAR_CROSS_STEP_M)
+    lo, hi = ground_limits or (ground_range - SAR_DOWNRANGE_HALF_M, ground_range + SAR_DOWNRANGE_HALF_M)
+    lo = max(lo, 0.02)   # nothing at or behind the point under the radar
+    ground = np.arange(lo, hi + SAR_DOWNRANGE_STEP_M / 2, SAR_DOWNRANGE_STEP_M)
     return cross, ground
 
 def aperture_weights(x):

@@ -21,7 +21,7 @@ def keep_aperture(positions, profiles, aperture):
     return positions[keep], profiles[keep]
 
 def main(stem, track, targetRange, height, clockOffset, autoClock, background, bgTrack, bgClockOffset, bgImage,
-         rangeOffset, calibrate, keepAperture, floor, show):
+         rangeOffset, calibrate, keepAperture, groundLimits, crossHalf, floor, show):
     stem = to_stem(stem)
     positions, profiles, meta, clockOffset = load_sweep(stem, track, clockOffset, autoClock)
     positions, profiles = keep_aperture(positions, profiles, keepAperture)
@@ -60,7 +60,7 @@ def main(stem, track, targetRange, height, clockOffset, autoClock, background, b
     # Focus each RX on the image grid, then add their powers
     bin_m = meta["vmd3_setting"]["max_range"] / RANGE_FFT_SIZE
     centers = rx_phase_centers(positions)
-    cross, down = image_grid(groundRange)
+    cross, down = image_grid(groundRange, groundLimits, crossHalf)
     images = np.stack([backproject(profiles[:, :, rx], centers[:, rx], cross, down, bin_m, rangeOffset, height)
                        for rx in range(profiles.shape[2])])
     before = images
@@ -133,9 +133,11 @@ if __name__ == "__main__":
     parser.add_argument("--rangeOffset", type=float, default=0.0, help="Range calibration offset in m. Default: 0")
     parser.add_argument("--calibrate", action="store_true", help="Estimate the range offset from the target and tape range")
     parser.add_argument("--aperture", type=float, default=None, help="Use only this much of the sweep around its center in m, e.g. 0.10. Default: all")
+    parser.add_argument("--groundLimits", type=float, nargs=2, default=None, metavar=("MIN", "MAX"), help="Ground range shown in m, e.g. 0.25 0.80. Default: target ground range +/- SAR_DOWNRANGE_HALF_M")
+    parser.add_argument("--crossHalf", type=float, default=None, help="Cross range shown, +/- this in m. Default: SAR_CROSS_RANGE_M")
     parser.add_argument("--floor", type=float, default=FLOOR_DB, help=f"Lowest dB shown. Default: {FLOOR_DB}")
     parser.add_argument("--show", action="store_true", help="Open the plot window as well as saving it")
     args = parser.parse_args()
 
     main(args.stem, args.track, args.targetRange, args.height, args.clockOffset, args.autoClock, args.background,
-         args.bgTrack, args.bgClockOffset, args.bgImage, args.rangeOffset, args.calibrate, args.aperture, args.floor, args.show)
+         args.bgTrack, args.bgClockOffset, args.bgImage, args.rangeOffset, args.calibrate, args.aperture, args.groundLimits, args.crossHalf, args.floor, args.show)
