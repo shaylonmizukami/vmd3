@@ -229,6 +229,31 @@ def image_metrics(power, cross, down):
         "range_width": minus3db_width(down, power[:, j]),
     }
 
+def region_metrics(power, cross, down, box, drop_db=6.0):
+    """Strongest response inside a box: position, level, cross-range length and ground width, in m and dB."""
+    xmin, xmax, gmin, gmax = box
+    cols = (cross >= xmin) & (cross <= xmax)
+    rows = (down >= gmin) & (down <= gmax)
+    sub = power[np.ix_(rows, cols)]
+    sub_cross, sub_down = cross[cols], down[rows]
+    i, j = np.unravel_index(np.argmax(sub), sub.shape)
+
+    # Length along cross-range: the ridge of the strongest pixel in each column, kept within drop_db of the peak
+    ridge = 10 * np.log10(np.maximum(sub.max(axis=0) / sub[i, j], 1e-30))
+    lo, hi = j, j
+    while lo > 0 and ridge[lo - 1] >= -drop_db:
+        lo -= 1
+    while hi < len(ridge) - 1 and ridge[hi + 1] >= -drop_db:
+        hi += 1
+    return {
+        "x": sub_cross[j],
+        "range": sub_down[i],
+        "level_db": 10 * np.log10(sub[i, j] / power.max()),
+        "length": sub_cross[hi] - sub_cross[lo],
+        "clipped": lo == 0 or hi == len(ridge) - 1,
+        "range_width": minus3db_width(sub_down, sub[:, j]),
+    }
+
 def expected_widths(slant_range, ground_range, aperture, meta):
     """Ideal Hamming-weighted -3 dB widths, (cross-range, ground range) in m."""
     cross = 0.66 * WAVELENGTH_M * slant_range / aperture   # 0.443 for uniform, wider for Hamming

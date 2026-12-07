@@ -4,11 +4,12 @@ import argparse
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.patches import Rectangle
 
 from config import FLOOR_DB, PLOTS_SUBDIR, RANGE_FFT_SIZE
 from lib.capture import to_stem
 from lib.dsp import range_axis, to_db
-from lib.sar import (backproject, background_scale, expected_widths, fuse_power, image_grid, image_metrics,
+from lib.sar import (backproject, background_scale, expected_widths, fuse_power, image_grid, image_metrics, region_metrics,
                      interpolate_profiles, load_sweep, rx_phase_centers, subtract_background, estimate_range_offset,
                      phase_sign_check)
 
@@ -21,7 +22,7 @@ def keep_aperture(positions, profiles, aperture):
     return positions[keep], profiles[keep]
 
 def main(stem, track, targetRange, height, clockOffset, autoClock, background, bgTrack, bgClockOffset, bgImage,
-         rangeOffset, calibrate, keepAperture, groundLimits, crossHalf, floor, show):
+         rangeOffset, calibrate, keepAperture, groundLimits, crossHalf, pipeBox, sphereBox, paper, paperFont, legend, floor, show):
     stem = to_stem(stem)
     positions, profiles, meta, clockOffset = load_sweep(stem, track, clockOffset, autoClock)
     positions, profiles = keep_aperture(positions, profiles, keepAperture)
@@ -90,21 +91,53 @@ def main(stem, track, targetRange, height, clockOffset, autoClock, background, b
         away = np.hypot(X - m["x"], Z - m["range"]) > 0.05
         image_reduction = 10 * np.log10(np.sum(np.abs(before[:, away]) ** 2) / np.sum(np.abs(images[:, away]) ** 2))
 
+    # Pipe response inside its box, against the mean clutter outside the box and away from the image peak
+    if pipeBox:
+        p = region_metrics(power, cross, down, pipeBox)
+        X, Z = np.meshgrid(cross, down)
+        in_box = (X >= pipeBox[0]) & (X <= pipeBox[1]) & (Z >= pipeBox[2]) & (Z <= pipeBox[3])
+        clutter = ~in_box & (np.hypot(X - m["x"], Z - m["range"]) > 0.05)
+        clutter_db = 10 * np.log10(np.mean(power[clutter]) / power.max())
+
     # Plot in cm, positive cross-range to the right
     fig, ax = plt.subplots(figsize=(7, 6), layout="constrained")
     extent = [cross[0] * 100, cross[-1] * 100, down[0] * 100, down[-1] * 100]
     mesh = ax.imshow(db, origin="lower", extent=extent, aspect="equal", cmap="inferno", vmin=floor, vmax=0)
     ax.plot(m["x"] * 100, m["range"] * 100, "c+", markersize=14, markeredgewidth=2)
+    if pipeBox:
+        bx = np.array([pipeBox[0], pipeBox[1], pipeBox[1], pipeBox[0], pipeBox[0]]) * 100
+        bz = np.array([pipeBox[2], pipeBox[2], pipeBox[3], pipeBox[3], pipeBox[2]]) * 100
+        ax.plot(bx, bz, "c--", linewidth=1)
+        ax.plot(p["x"] * 100, p["range"] * 100, "cx", markersize=10, markeredgewidth=2)
     ax.set(xlabel="Cross-range (cm, + is right)", ylabel=f"{plane} range (cm)",
            title=f"{stem.name}{' minus background' if background else ''}{' (image)' if bgImage else ''} | {len(positions)} frames, "
                  f"{aperture * 100:.1f} cm aperture\npeak x {m['x'] * 100:+.1f} cm, {plane.lower()} range {m['range'] * 100:.1f} cm")
     fig.colorbar(mesh, ax=ax, label="dB")
 
     # Save to the plots folder and report
-    tags = f"{f'_a{keepAperture * 100:.0f}' if keepAperture else ''}{'_bgsub' if background else ''}{'img' if background and bgImage else ''}"
+    tags = f"{f'_a{keepAperture * 100:.0f}' if keepAperture else ''}{'_bgsub' if background else ''}{'img' if background and bgImage else ''}{'_pipe' if pipeBox else ''}"
     out = stem.parent / PLOTS_SUBDIR / f"{stem.name}_sar_{plane.lower()}{tags}.png"
     out.parent.mkdir(exist_ok=True)
     fig.savefig(out, dpi=150)
+
+    # Paper version: same layout with a short title, dotted boxes around each target, a legend and larger text
+    if paper:
+        plt.rcParams.update({"font.size": paperFont})
+        pfig, pax = plt.subplots(figsize=(7, 6), layout="constrained")
+        pmesh = pax.imshow(db, origin="lower", extent=extent, aspect="equal", cmap="inferno", vmin=floor, vmax=0)
+        pax.set(xlabel="Cross-range (cm)", ylabel=f"{plane} range (cm)", title=paper.replace("\\n", "\n"))
+        sphere_box = sphereBox or (m["x"] - 0.04, m["x"] + 0.04, m["range"] - 0.10, m["range"] + 0.10)
+        for name, box, color in (("Sphere", sphere_box, "cyan"), ("ISO", pipeBox, "lime")):
+            if box is not None:
+                pax.add_patch(Rectangle((box[0] * 100, box[2] * 100), (box[1] - box[0]) * 100, (box[3] - box[2]) * 100,
+                                        fill=False, edgecolor=color, linestyle=":", linewidth=2.5, label=name))
+        pax.legend(loc=legend)
+        pfig.colorbar(pmesh, ax=pax, label="dB")
+        paper_out = stem.parent / PLOTS_SUBDIR / "paper" / f"{stem.name}{f'_a{keepAperture * 100:.0f}' if keepAperture else ''}.png"
+        paper_out.parent.mkdir(exist_ok=True)
+        pfig.savefig(paper_out, dpi=300)
+        pfig.savefig(paper_out.with_suffix(".pdf"))
+
     print(f"{len(positions)} frames, {aperture * 100:.1f} cm aperture, {spacing * 1000:.2f} mm spacing")
     print(f"Track wobble: forward {np.ptp(positions[:, 1]) * 1000:.2f} mm, up {np.ptp(positions[:, 2]) * 1000:.2f} mm")
     if background:
@@ -113,6 +146,10 @@ def main(stem, track, targetRange, height, clockOffset, autoClock, background, b
     print(f"Cross-range width {m['cross_width'] * 100:.2f} cm (ideal {ideal_cross * 100:.2f})")
     print(f"{plane} range width {m['range_width'] * 100:.2f} cm (ideal {ideal_range * 100:.2f})")
     print(f"Phase sign check at the peak: +1 {np.round(signs[1], 3)}, -1 {np.round(signs[-1], 3)}")
+    if pipeBox:
+        print(f"Pipe peak x {p['x'] * 100:+.1f} cm, {plane.lower()} range {p['range'] * 100:.1f} cm, {p['level_db']:.1f} dB from image peak")
+        print(f"Pipe length at -6 dB {p['length'] * 100:.1f} cm{' (runs to the box edge)' if p['clipped'] else ''}, {plane.lower()} range width {p['range_width'] * 100:.2f} cm")
+        print(f"Mean clutter {clutter_db:.1f} dB, pipe to clutter {p['level_db'] - clutter_db:.1f} dB, image peak to clutter {-clutter_db:.1f} dB")
     print(f"Saved {out}")
     if show:
         plt.show()
@@ -135,9 +172,14 @@ if __name__ == "__main__":
     parser.add_argument("--aperture", type=float, default=None, help="Use only this much of the sweep around its center in m, e.g. 0.10. Default: all")
     parser.add_argument("--groundLimits", type=float, nargs=2, default=None, metavar=("MIN", "MAX"), help="Ground range shown in m, e.g. 0.25 0.80. Default: target ground range +/- SAR_DOWNRANGE_HALF_M")
     parser.add_argument("--crossHalf", type=float, default=None, help="Cross range shown, +/- this in m. Default: SAR_CROSS_RANGE_M")
+    parser.add_argument("--pipeBox", type=float, nargs=4, default=None, metavar=("XMIN", "XMAX", "GMIN", "GMAX"), help="Box around the pipe in m, cross-range then ground range, e.g. -0.15 0.10 0.48 0.70. Default: none")
+    parser.add_argument("--sphereBox", type=float, nargs=4, default=None, metavar=("XMIN", "XMAX", "GMIN", "GMAX"), help="Box around the sphere in m for the paper version. Default: around the image peak")
+    parser.add_argument("--paper", default=None, metavar="TITLE", help="Also save a paper version with this title, \\n for a new line")
+    parser.add_argument("--paperFont", type=float, default=20, help="Font size of the paper version, large so it stays readable when shrunk. Default: 20")
+    parser.add_argument("--legend", default="upper right", help="Legend corner on the paper version, e.g. 'lower right'. Default: upper right")
     parser.add_argument("--floor", type=float, default=FLOOR_DB, help=f"Lowest dB shown. Default: {FLOOR_DB}")
     parser.add_argument("--show", action="store_true", help="Open the plot window as well as saving it")
     args = parser.parse_args()
 
     main(args.stem, args.track, args.targetRange, args.height, args.clockOffset, args.autoClock, args.background,
-         args.bgTrack, args.bgClockOffset, args.bgImage, args.rangeOffset, args.calibrate, args.aperture, args.groundLimits, args.crossHalf, args.floor, args.show)
+         args.bgTrack, args.bgClockOffset, args.bgImage, args.rangeOffset, args.calibrate, args.aperture, args.groundLimits, args.crossHalf, args.pipeBox, args.sphereBox, args.paper, args.paperFont, args.legend, args.floor, args.show)
