@@ -131,7 +131,7 @@ def main(stem, track, targetRange, height, clockOffset, autoClock, background, b
             if box is not None:
                 pax.add_patch(Rectangle((box[0] * 100, box[2] * 100), (box[1] - box[0]) * 100, (box[3] - box[2]) * 100,
                                         fill=False, edgecolor=color, linestyle=":", linewidth=2.5, label=name))
-        pax.legend(loc=legend)
+        pax.legend(loc=legend, facecolor="black", edgecolor="white", framealpha=0.7, labelcolor="white", handlelength=2.5)
         pfig.colorbar(pmesh, ax=pax, label="dB")
         paper_out = stem.parent / PLOTS_SUBDIR / "paper" / f"{stem.name}{f'_a{keepAperture * 100:.0f}' if keepAperture else ''}.png"
         paper_out.parent.mkdir(exist_ok=True)
